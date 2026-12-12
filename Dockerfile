@@ -11,6 +11,9 @@ ENV PYTHONUNBUFFERED=1 \
 # Copy pre-built fast uv binary directly from official image (avoids pip install overhead)
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
+# yt-dlp uses Node to solve YouTube's JavaScript challenges.
+COPY --from=node:22-bookworm-slim /usr/local/bin/node /usr/local/bin/node
+
 # ffmpeg merges media, curl checks container health, and pg_dump backs up PostgreSQL.
 # Application user and working directory created in the same layer.
 RUN apt-get update && apt-get install -y --no-install-recommends \

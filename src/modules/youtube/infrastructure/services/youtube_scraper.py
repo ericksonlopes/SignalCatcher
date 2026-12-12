@@ -28,6 +28,8 @@ class YouTubeScraperService(IYouTubeScraper):
             "extract_flat": "in_playlist",
             "ignoreerrors": True,
             "source_address": "0.0.0.0",
+            "js_runtimes": {"deno": {}, "node": {}},
+            "remote_components": ["ejs:github"],
             # Network Resilience
             "geo_bypass": True,
             "socket_timeout": 30,
@@ -345,13 +347,12 @@ class YouTubeScraperService(IYouTubeScraper):
                 "outtmpl": f"{final_output_path}/{content_id}_%(title)s.%(ext)s",
                 "format": (
                     "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/"
-                    "best[height<=1080][ext=mp4]/best[ext=mp4]/best"
+                    "best[height<=1080][ext=mp4]/best[ext=mp4]/best/"
+                    "bestvideo[height<=1080]+bestaudio/bestvideo+bestaudio"
                 ),
                 "extract_flat": False,
                 "skip_download": False,
                 "ignoreerrors": False,
-                "js_runtimes": {"node": {}},
-                "remote_components": ["ejs:github"],
                 # Write straight to the final filename instead of downloading to a
                 # ".part" file and renaming at the end. The downloads volume is an
                 # ntfs-3g (FUSE) mount shared over Samba, where that final rename
