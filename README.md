@@ -272,6 +272,30 @@ To manually trigger any job via the API:
 curl -X POST http://localhost:8000/api/youtube/scheduler/jobs/youtube_extract_and_download/run
 ```
 
+### Weekly PostgreSQL backup
+
+The production Compose stack starts the backup job with the SignalCatcher worker. It uses
+the worker's PostgreSQL connection and Google Drive credential. Each `.dump` contains the
+database schemas and table data. The worker checks the archive listing before upload and
+verifies the uploaded checksum. It keeps past archives in Drive.
+
+A new backup is due at 03:00 on Sundays in `America/Sao_Paulo`. The worker checks at startup
+and hourly for the current week's archive. It uploads a backup when the archive is missing,
+including after downtime or a failed upload. Check the result with `docker compose logs worker`.
+
+The production stack uses the configured private backup folder. Set
+`POSTGRES_BACKUP_DRIVE_FOLDER_ID` to override it with another private folder writable by
+the worker's credential. Use a separate folder per database. Set the variable to an empty
+string to disable the job. The local Compose overlay disables it by default.
+
+On a host with the previous standalone backup timer, deploy the rebuilt stack and check the
+worker log for `PostgreSQL backup uploaded and verified` or `PostgreSQL backup already verified`.
+Then retire the old timer with `sudo systemctl disable --now signalcatcher-postgres-backup.timer`.
+
+To inspect a downloaded backup, use `pg_restore --list <archive.dump>`. To test recovery,
+create an empty database and use `pg_restore --exit-on-error --dbname=<empty-db> <archive.dump>`.
+The PostgreSQL client in the worker image must be at least as new as the server.
+
 ---
 
 ## 🔌 API Reference

@@ -6,6 +6,8 @@ services:
       - ./youtube:/youtube
 
   worker:
+    environment:
+      POSTGRES_BACKUP_DRIVE_FOLDER_ID: ""
     volumes: !override
       - ./youtube:/youtube
 

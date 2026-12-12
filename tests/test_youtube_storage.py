@@ -379,6 +379,37 @@ class YoutubeStorageTest(unittest.TestCase):
             self.assertIsNone(item.lease_expires_at)
             self.assertTrue(YoutubeContentRepository(db, Mock()).request_deletion(item.external_id))
 
+    def test_manual_retry_queues_deleted_content_after_deletion_finishes(self):
+        self.content()
+        with self.factory() as db, db.begin():
+            item = db.scalar(select(YoutubeContentModel))
+            repository = YoutubeContentRepository(db, Mock())
+            self.assertTrue(repository.request_deletion(item.external_id))
+            with self.assertRaises(ContentBusyError):
+                repository.request_reprocessing(item.external_id)
+
+            item.step = ContentStep.DELETED
+            item.deletion_requested = False
+            item.file_path = None
+            item.attempt_count = 999
+            item.next_retry_at = datetime.now(timezone.utc) + timedelta(days=1)
+            item.error_info = "Previous error"
+
+        with self.factory() as db, db.begin():
+            repository = YoutubeContentRepository(db, Mock())
+            self.assertTrue(repository.request_reprocessing("12345678901"))
+            item = db.scalar(select(YoutubeContentModel))
+            self.assertEqual(item.step, ContentStep.REPROCESSING)
+            self.assertEqual(item.attempt_count, 0)
+            self.assertIsNone(item.next_retry_at)
+            self.assertIsNone(item.error_info)
+            claimed = repository.claim_next(
+                [ContentStep.REPROCESSING], ContentStep.EXTRACTING_METADATA
+            )
+            self.assertIsNotNone(claimed)
+            self.assertEqual(claimed.external_id, item.external_id)
+            self.assertIsNone(claimed.file_path)
+
     def test_restore_cannot_publish_after_content_reservation_is_revoked(self):
         self.content(staging=True)
         self.manager.run()

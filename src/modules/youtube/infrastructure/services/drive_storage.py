@@ -167,6 +167,28 @@ class DriveStorage:
             FIELDS,
         )
 
+    def find_archive(self, name: str) -> dict[str, Any] | None:
+        escaped = name.replace("\\", "\\\\").replace("'", "\\'")
+        files = self._list(
+            f"'{self.folder_id}' in parents and trashed=false and name='{escaped}'",
+            f"{FIELDS},appProperties",
+        )
+        if len(files) > 1:
+            raise StorageBlocked(f"Multiple Drive archives named {name}.")
+        return files[0] if files else None
+
+    def upload_archive(self, path: Path, checksum: str) -> dict[str, Any]:
+        file_id = self.reserve_id()
+        total = path.stat().st_size
+        metadata = {
+            "id": file_id,
+            "name": path.name,
+            "parents": [self.folder_id],
+            "appProperties": {"archive_md5": checksum},
+        }
+        session_uri = self._start_upload_session(None, metadata, total)
+        return self._upload_chunks(path, file_id, session_uri, 0, total, lambda *_: None)
+
     def _folder(self, relative: str) -> str:
         if relative in self.folders:
             return self.folders[relative]
@@ -255,9 +277,14 @@ class DriveStorage:
         }
         if remote is None:
             metadata.update({"id": file_id, "parents": [parent]})
+        return self._start_upload_session(file_id if remote else None, metadata, total)
+
+    def _start_upload_session(
+        self, existing_file_id: str | None, metadata: dict[str, Any], total: int
+    ) -> str:
         response = self._request(
-            "PATCH" if remote else "POST",
-            f"{UPLOAD}/{file_id}" if remote else UPLOAD,
+            "PATCH" if existing_file_id else "POST",
+            f"{UPLOAD}/{existing_file_id}" if existing_file_id else UPLOAD,
             params={"uploadType": "resumable", "fields": FIELDS},
             json=metadata,
             headers={

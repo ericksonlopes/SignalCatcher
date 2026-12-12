@@ -1,10 +1,11 @@
 x-backend: &backend
   build: .
   image: signalcatcher:local
-  environment:
+  environment: &backend-environment
     POSTGRES_USER: ${POSTGRES_USER:?Configure POSTGRES_USER}
     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Configure POSTGRES_PASSWORD}
     POSTGRES_HOST: ${POSTGRES_HOST:-postgresql}
+    POSTGRES_PORT: ${POSTGRES_PORT:-5432}
     POSTGRES_DATABASE: ${POSTGRES_DATABASE:-signalcatcher}
     DOWNLOAD_YOUTUBE_PATH: /youtube
     GOOGLE_DRIVE_CREDENTIALS_PATH: /run/secrets/google-drive.json
@@ -48,6 +49,9 @@ services:
 
   worker:
     <<: *backend
+    environment:
+      <<: *backend-environment
+      POSTGRES_BACKUP_DRIVE_FOLDER_ID: ${POSTGRES_BACKUP_DRIVE_FOLDER_ID-1M9GGDyfNq6RmLSZFPvHOb-2fzXLMfoBV}
     command: ["python", "worker.py"]
     restart: unless-stopped
     stop_grace_period: 60s

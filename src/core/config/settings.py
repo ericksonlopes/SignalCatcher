@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     POSTGRES_PASSWORD: str
     POSTGRES_DATABASE: str
     POSTGRES_HOST: str
+    POSTGRES_PORT: int = 5432
+    POSTGRES_BACKUP_DRIVE_FOLDER_ID: str = ""
 
     DOWNLOAD_YOUTUBE_PATH: str
     GOOGLE_DRIVE_CREDENTIALS_PATH: str = "./service_account.json"
@@ -43,7 +45,7 @@ class Settings(BaseSettings):
             username=self.POSTGRES_USER,
             password=self.POSTGRES_PASSWORD,
             host=self.POSTGRES_HOST,
-            port=5432,
+            port=self.POSTGRES_PORT,
             database=self.POSTGRES_DATABASE,
         ).render_as_string(hide_password=False)
 

@@ -5,6 +5,8 @@ from time import monotonic
 
 from apscheduler.schedulers.background import BackgroundScheduler
 
+from src.core.config.settings import settings
+from src.core.database.backup import backup_postgres_to_drive
 from src.core.database.connector import Session
 from src.core.database.job_control import JobControlRepository
 from src.core.logger.logger import logger
@@ -96,6 +98,18 @@ def start_scheduler() -> BackgroundScheduler:
             coalesce=True,
             misfire_grace_time=600,
             **options,
+        )
+    if settings.POSTGRES_BACKUP_DRIVE_FOLDER_ID:
+        scheduler.add_job(
+            backup_postgres_to_drive,
+            trigger="cron",
+            minute=0,
+            timezone="America/Sao_Paulo",
+            id="postgres_drive_backup",
+            next_run_time=datetime.now(timezone.utc),
+            max_instances=1,
+            coalesce=True,
+            misfire_grace_time=600,
         )
     scheduler.start()
     return scheduler

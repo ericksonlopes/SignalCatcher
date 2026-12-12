@@ -11,12 +11,13 @@ ENV PYTHONUNBUFFERED=1 \
 # Copy pre-built fast uv binary directly from official image (avoids pip install overhead)
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
-# ffmpeg is required for yt-dlp stream merging. curl for container healthcheck.
+# ffmpeg merges media, curl checks container health, and pg_dump backs up PostgreSQL.
 # Application user and working directory created in the same layer.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     ca-certificates \
     ffmpeg \
+    postgresql-client \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 1000 appuser \
     && useradd --uid 1000 --gid 1000 --no-create-home appuser \

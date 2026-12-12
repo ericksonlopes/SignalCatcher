@@ -439,8 +439,8 @@ class YoutubeContentRepository(IYoutubeContentRepository):
         model = self._get_command_target(external_id)
         if model is None:
             return False
-        if model.deletion_requested or model.step is ContentStep.DELETED:
-            raise ContentBusyError("Deleted content cannot be reprocessed.")
+        if model.deletion_requested:
+            raise ContentBusyError("Content is awaiting deletion; retry after it finishes.")
         model.step = ContentStep.REPROCESSING
         model.attempt_count = 0
         model.next_retry_at = None
