@@ -57,3 +57,9 @@ class YoutubeScraperOptionsTest(unittest.TestCase):
     def test_https_certificates_are_verified(self):
         options = youtube_scraper.YouTubeScraperService._get_common_ydl_opts()
         self.assertFalse(options.get("nocheckcertificate", False))
+
+    def test_youtube_uses_upstream_player_defaults_and_bundled_challenge_solver(self):
+        options = youtube_scraper.YouTubeScraperService._get_common_ydl_opts()
+        self.assertNotIn("extractor_args", options)
+        self.assertNotIn("remote_components", options)
+        self.assertIn("node", options["js_runtimes"])

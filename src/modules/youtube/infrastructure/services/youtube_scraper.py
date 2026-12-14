@@ -29,7 +29,6 @@ class YouTubeScraperService(IYouTubeScraper):
             "ignoreerrors": True,
             "source_address": "0.0.0.0",
             "js_runtimes": {"deno": {}, "node": {}},
-            "remote_components": ["ejs:github"],
             # Network Resilience
             "geo_bypass": True,
             "socket_timeout": 30,
@@ -50,17 +49,9 @@ class YouTubeScraperService(IYouTubeScraper):
             # Internal yt-dlp retries
             "retries": 10,
             "fragment_retries": 10,
-            # Use multiple clients to avoid "Sign in to confirm you're not a bot"
-            "extractor_args": {
-                "youtube": {
-                    "player_client": ["mediaconnect", "android", "web", "mweb"],
-                    "player_skip": ["webpage", "configs"],
-                }
-            },
         }
 
-        # Check if cookies.txt exists in the project root to bypass YouTube bot protection
-
+        # Supply the authenticated session when a cookie file is configured.
         cookies_path = Path(__file__).resolve().parents[5] / "cookies.txt"
         if cookies_path.is_file():
             opts["cookiefile"] = str(cookies_path)
