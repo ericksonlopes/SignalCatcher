@@ -87,6 +87,7 @@ def get_metrics():
                     "pending": job.pending,
                     "running": job.running,
                     "requested_at": job.requested_at,
+                    "not_before": job.not_before,
                     "started_at": job.started_at,
                     "finished_at": job.finished_at,
                     "last_duration_seconds": job.last_duration_seconds,

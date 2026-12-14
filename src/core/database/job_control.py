@@ -1,6 +1,6 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import Boolean, DateTime, Float, Integer, String
+from sqlalchemy import Boolean, DateTime, Float, Integer, String, or_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
@@ -28,6 +28,7 @@ class JobControlModel(Base):
     pending: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     running: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    not_before: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -77,27 +78,47 @@ class JobControlRepository:
             row.id
             for row in self.session.query(JobControlModel)
             .filter_by(pending=True, running=False)
+            .filter(
+                or_(
+                    JobControlModel.not_before.is_(None),
+                    JobControlModel.not_before <= datetime.now(timezone.utc),
+                )
+            )
             .all()
             if row.id in JOB_IDS
         ]
 
     def start(self, job_id: str) -> bool:
-        model = self.session.get(JobControlModel, job_id, with_for_update=True)
-        if model is None or model.running:
+        now = datetime.now(timezone.utc)
+        model = (
+            self.session.query(JobControlModel)
+            .filter_by(id=job_id, running=False)
+            .filter(or_(JobControlModel.not_before.is_(None), JobControlModel.not_before <= now))
+            .with_for_update()
+            .one_or_none()
+        )
+        if model is None:
             return False
         model.pending = False
         model.running = True
-        model.started_at = datetime.now(timezone.utc)
+        model.started_at = now
+        model.not_before = None
         model.last_error = None
         self.session.flush()
         return True
 
-    def finish(self, job_id: str, duration: float, error: str | None) -> None:
+    def finish(
+        self, job_id: str, duration: float, error: str | None, retry_after: timedelta | None = None
+    ) -> None:
         model = self.session.get(JobControlModel, job_id, with_for_update=True)
         if model is None:
             return
         model.running = False
-        model.finished_at = datetime.now(timezone.utc)
+        finished_at = datetime.now(timezone.utc)
+        model.finished_at = finished_at
+        if retry_after is not None:
+            model.pending = True
+            model.not_before = finished_at + retry_after
         model.last_duration_seconds = duration
         model.last_error = error
         model.runs += 1

@@ -410,6 +410,29 @@ class YoutubeStorageTest(unittest.TestCase):
             self.assertEqual(claimed.external_id, item.external_id)
             self.assertIsNone(claimed.file_path)
 
+    def test_retry_batch_claims_manual_reprocessing_before_older_errors(self):
+        self.content()
+        with self.factory.begin() as db:
+            older = db.scalar(select(YoutubeContentModel))
+            older.step = ContentStep.ERROR
+            db.add(
+                YoutubeContentModel(
+                    external_id="abcdefghijk",
+                    title="Manual retry",
+                    origin="channel",
+                    url="https://youtube.com/watch?v=abcdefghijk",
+                    step=ContentStep.REPROCESSING,
+                )
+            )
+
+        with self.factory.begin() as db:
+            repository = YoutubeContentRepository(db, Mock())
+            steps = [ContentStep.ERROR, ContentStep.REPROCESSING]
+            manual = repository.claim_next(steps, ContentStep.EXTRACTING_METADATA)
+            automatic = repository.claim_next(steps, ContentStep.EXTRACTING_METADATA)
+            self.assertEqual(manual.external_id, "abcdefghijk")
+            self.assertEqual(automatic.external_id, "12345678901")
+
     def test_restore_cannot_publish_after_content_reservation_is_revoked(self):
         self.content(staging=True)
         self.manager.run()

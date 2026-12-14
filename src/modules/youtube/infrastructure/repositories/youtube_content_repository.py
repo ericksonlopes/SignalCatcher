@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
-from sqlalchemy import String, cast, func, or_
+from sqlalchemy import String, case, cast, func, or_
 from sqlalchemy.orm import Session
 
 from src.core.config.settings import settings
@@ -377,6 +377,10 @@ class YoutubeContentRepository(IYoutubeContentRepository):
             query = query.filter(YoutubeContentModel.external_id.notin_(exclude_ids))
         if external_id:
             query = query.filter(YoutubeContentModel.external_id == external_id)
+        if ContentStep.REPROCESSING in steps and ContentStep.ERROR in steps:
+            query = query.order_by(
+                case((YoutubeContentModel.step == ContentStep.REPROCESSING, 0), else_=1)
+            )
         model = query.order_by(YoutubeContentModel.id).with_for_update(skip_locked=True).first()
         if model is None:
             return None

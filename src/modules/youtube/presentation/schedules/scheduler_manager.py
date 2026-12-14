@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from threading import Lock
 from time import monotonic
 
@@ -10,6 +10,7 @@ from src.core.database.backup import backup_postgres_to_drive
 from src.core.database.connector import Session
 from src.core.database.job_control import JobControlRepository
 from src.core.logger.logger import logger
+from src.modules.youtube.domain.error_classifier import is_bot_block
 from src.modules.youtube.presentation.schedules.jobs.youtube_delete_contents_job import (
     delete_contents_job,
 )
@@ -65,6 +66,7 @@ def _run_job(job_id: str) -> None:
         return
     started = monotonic()
     error = None
+    retry_after = None
     did_start = False
     try:
         with Session.begin() as session:
@@ -74,12 +76,18 @@ def _run_job(job_id: str) -> None:
         JOB_DEFINITIONS[job_id][0]()
     except Exception as exc:
         error = str(exc)
+        if job_id == "youtube_process_errors" and is_bot_block(error):
+            retry_after = timedelta(
+                seconds=min(settings.RETRY_BASE_SECONDS, settings.RETRY_MAX_SECONDS)
+            )
         logger.error(f"Job {job_id} failed: {exc}")
     finally:
         try:
             if did_start:
                 with Session.begin() as session:
-                    JobControlRepository(session).finish(job_id, monotonic() - started, error)
+                    JobControlRepository(session).finish(
+                        job_id, monotonic() - started, error, retry_after=retry_after
+                    )
         finally:
             gate.release()
 
