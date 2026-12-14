@@ -1,3 +1,11 @@
+x-youtube-cookies: &youtube-cookies
+  type: bind
+  # The scraper only loads regular files, so /dev/null leaves cookies disabled.
+  source: ${YOUTUBE_COOKIES_FILE:-/dev/null}
+  target: /app/cookies.txt
+  bind:
+    create_host_path: false
+
 x-backend: &backend
   build: .
   image: signalcatcher:local
@@ -21,8 +29,8 @@ x-backend: &backend
     VOICE_MONKEY_API_TOKEN: ${VOICE_MONKEY_API_TOKEN:-}
     VOICE_MONKEY_NEW_VIDEO_FOR_DOWNLOAD_MONKEY_ID: ${VOICE_MONKEY_NEW_VIDEO_FOR_DOWNLOAD_MONKEY_ID:-}
   volumes:
-    - /media/eriberry/SSD_1/youtube:/youtube
-    - ${GOOGLE_DRIVE_CREDENTIALS_FILE:-/media/eriberry/SSD_1/signalcatcher-505023-dcafb0efaeab.json}:/run/secrets/google-drive.json:ro
+    - &youtube-downloads /media/eriberry/SSD_1/youtube:/youtube
+    - &google-drive-credentials ${GOOGLE_DRIVE_CREDENTIALS_FILE:-/media/eriberry/SSD_1/signalcatcher-505023-dcafb0efaeab.json}:/run/secrets/google-drive.json:ro
   networks:
     - shared_postgres_network
 
@@ -34,6 +42,10 @@ services:
 
   app:
     <<: *backend
+    volumes: &runtime-volumes
+      - *youtube-downloads
+      - *google-drive-credentials
+      - *youtube-cookies
     restart: unless-stopped
     ports:
       - "5001:8000"
@@ -49,6 +61,7 @@ services:
 
   worker:
     <<: *backend
+    volumes: *runtime-volumes
     environment:
       <<: *backend-environment
       POSTGRES_BACKUP_DRIVE_FOLDER_ID: ${POSTGRES_BACKUP_DRIVE_FOLDER_ID-1M9GGDyfNq6RmLSZFPvHOb-2fzXLMfoBV}

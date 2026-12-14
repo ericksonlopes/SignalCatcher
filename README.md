@@ -243,6 +243,28 @@ volumes:
 ```
 Ensure the downloads folder is writable by container user `UID:GID 1000:1000`.
 
+### YouTube Authentication on the Docker Host
+
+If YouTube requests sign-in, export a Netscape-format `cookies.txt` using the
+[yt-dlp guide](https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies).
+Copy it to a private directory on the Docker host outside any Samba share. Give
+the file owner `1000:1000` and mode `600` so the container user can read and
+update it. Set the mount path in the project's `.env` or in the Portainer
+stack's environment variables:
+
+```dotenv
+YOUTUBE_COOKIES_FILE=/path/to/private/cookies.txt
+```
+
+Redeploy the stack from Portainer. For deployments managed with the Compose CLI,
+start the API and worker from the project directory:
+
+```sh
+docker compose up -d app worker
+```
+
+Retry the failed video in SignalCatcher after the containers start.
+
 ### Local Full-Stack Overlay (Backend + Frontend)
 
 To spin up the API and the React frontend simultaneously:
