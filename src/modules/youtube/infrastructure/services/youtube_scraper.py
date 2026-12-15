@@ -7,6 +7,8 @@ from typing import Any
 
 import requests
 from yt_dlp import YoutubeDL
+from yt_dlp.networking.exceptions import HTTPError
+from yt_dlp.utils import DownloadError
 
 from src.core.config.settings import settings
 from src.core.logger.interfaces import ILogger
@@ -353,6 +355,7 @@ class YouTubeScraperService(IYouTubeScraper):
                 # A killed nopart download leaves a final-looking partial file.
                 # Retries replace it instead of accepting it as complete.
                 "overwrites": True,
+                "continuedl": False,
             }
         )
 
@@ -363,10 +366,22 @@ class YouTubeScraperService(IYouTubeScraper):
             ydl_opts["ffmpeg_location"] = settings.FFMPEG_LOCATION
 
         if progress_guard:
-            progress_guard()
             ydl_opts["progress_hooks"] = [lambda _: progress_guard()]
             ydl_opts["postprocessor_hooks"] = [lambda _: progress_guard()]
 
+        try:
+            return self._download_file(url, ydl_opts, progress_guard)
+        except DownloadError as error:
+            cause = error.exc_info[1] if error.exc_info else None
+            if not (isinstance(cause, HTTPError) and cause.status == 416):
+                raise
+            self.logger.warning("YouTube rejected the byte range; retrying with a fresh media URL.")
+            return self._download_file(url, ydl_opts, progress_guard)
+
+    @staticmethod
+    def _download_file(url: str, ydl_opts: dict, progress_guard: Callable[[], None] | None) -> str:
+        if progress_guard:
+            progress_guard()
         with YoutubeDL(ydl_opts) as ydl:
             # We use extract_info with download=True to get the final info_dict which
             # contains the filename

@@ -3,10 +3,47 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+from yt_dlp.networking.exceptions import HTTPError
+
 from src.modules.youtube.infrastructure.services import youtube_scraper
 
 
 class YoutubeScraperOptionsTest(unittest.TestCase):
+    def test_http_416_reextracts_media_once_without_resuming_the_old_file(self):
+        attempts = []
+
+        def extract(ydl, url, *, download):
+            self.assertTrue(download)
+            self.assertFalse(ydl.params["continuedl"])
+            attempts.append(ydl)
+            if len(attempts) == 1:
+                try:
+                    raise HTTPError(Mock(status=416, reason="Requested range not satisfiable"))
+                except HTTPError as error:
+                    ydl.report_error(f"unable to download video data: {error}")
+            return {"requested_downloads": [{"filepath": "fresh.mp4"}]}
+
+        guard = Mock()
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(
+                youtube_scraper.YoutubeDL, "extract_info", autospec=True, side_effect=extract
+            ),
+        ):
+            service = youtube_scraper.YouTubeScraperService(Mock())
+            path = service.download_video(
+                "https://www.youtube.com/watch?v=hnek7QdoErM",
+                "hnek7QdoErM",
+                "channel",
+                directory,
+                progress_guard=guard,
+            )
+
+        self.assertEqual(Path(path).name, "fresh.mp4")
+        self.assertEqual(len(attempts), 2)
+        self.assertIsNot(attempts[0], attempts[1])
+        self.assertEqual(guard.call_count, 2)
+
     def test_download_falls_back_to_separate_webm_streams_up_to_1080p(self):
         formats = [
             {"format_id": "251", "ext": "webm", "vcodec": "none", "acodec": "opus"},
