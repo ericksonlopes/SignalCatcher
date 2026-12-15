@@ -337,6 +337,7 @@ class YouTubeScraperService(IYouTubeScraper):
         ydl_opts.update(
             {
                 "format": (
+                    "bestvideo[height<=1080][ext=mp4][protocol=https]+bestaudio[ext=m4a][protocol=https]/"
                     "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/"
                     "best[height<=1080][ext=mp4]/best[ext=mp4]/best/"
                     "bestvideo[height<=1080]+bestaudio/bestvideo+bestaudio"

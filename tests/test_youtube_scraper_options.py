@@ -9,6 +9,57 @@ from src.modules.youtube.infrastructure.services import youtube_scraper
 
 
 class YoutubeScraperOptionsTest(unittest.TestCase):
+    def test_download_prefers_direct_mp4_stream_over_hls_at_1080p(self):
+        formats = [
+            {
+                "format_id": "140",
+                "ext": "m4a",
+                "vcodec": "none",
+                "acodec": "aac",
+                "protocol": "https",
+            },
+            {
+                "format_id": "399",
+                "ext": "mp4",
+                "vcodec": "av01",
+                "acodec": "none",
+                "protocol": "https",
+                "height": 1080,
+                "tbr": 1500,
+            },
+            {
+                "format_id": "616",
+                "ext": "mp4",
+                "vcodec": "vp9",
+                "acodec": "none",
+                "protocol": "m3u8_native",
+                "height": 1080,
+                "tbr": 8800,
+            },
+        ]
+        for stream in formats:
+            stream["url"] = f"https://example.test/{stream['format_id']}"
+
+        def extract(ydl, url, *, download):
+            result = ydl.process_ie_result(
+                {"id": "hnek7QdoErM", "title": "Video", "webpage_url": url, "formats": formats},
+                download=False,
+            )
+            self.assertEqual(result["format_id"], "399+140")
+            Path(ydl.prepare_filename(result)).write_bytes(b"complete")
+            return result
+
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(
+                youtube_scraper.YoutubeDL, "extract_info", autospec=True, side_effect=extract
+            ),
+        ):
+            service = youtube_scraper.YouTubeScraperService(Mock())
+            service.download_video(
+                "https://www.youtube.com/watch?v=hnek7QdoErM", "hnek7QdoErM", "channel", directory
+            )
+
     def test_http_416_reextracts_media_once_without_resuming_the_old_file(self):
         attempts = []
 
