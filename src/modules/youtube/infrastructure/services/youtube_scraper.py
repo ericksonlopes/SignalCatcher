@@ -1,8 +1,8 @@
-import os
 import re
 import time
 from collections.abc import Callable, Iterable
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 import requests
@@ -330,14 +330,12 @@ class YouTubeScraperService(IYouTubeScraper):
             raise ValueError("Download path is outside the downloads directory.")
         if not re.fullmatch(r"[A-Za-z0-9_-]+", content_id):
             raise ValueError("Invalid content identifier for download.")
-        final_output_path = str(directory)
-        os.makedirs(final_output_path, exist_ok=True)
+        directory.mkdir(parents=True, exist_ok=True)
 
         ydl_opts = self._get_common_ydl_opts()
         # Override specific opts for downloading
         ydl_opts.update(
             {
-                "outtmpl": f"{final_output_path}/{content_id}_%(title)s.%(ext)s",
                 "format": (
                     "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/"
                     "best[height<=1080][ext=mp4]/best[ext=mp4]/best/"
@@ -352,8 +350,6 @@ class YouTubeScraperService(IYouTubeScraper):
                 # intermittently fails with ENOENT and throws away a finished
                 # download. Skipping the rename removes that failure mode.
                 "nopart": True,
-                # A killed nopart download leaves a final-looking partial file.
-                # Retries replace it instead of accepting it as complete.
                 "overwrites": True,
                 "continuedl": False,
             }
@@ -370,32 +366,43 @@ class YouTubeScraperService(IYouTubeScraper):
             ydl_opts["postprocessor_hooks"] = [lambda _: progress_guard()]
 
         try:
-            return self._download_file(url, ydl_opts, progress_guard)
+            return self._download_file(url, content_id, directory, ydl_opts, progress_guard)
         except DownloadError as error:
             cause = error.exc_info[1] if error.exc_info else None
             if not (isinstance(cause, HTTPError) and cause.status == 416):
                 raise
             self.logger.warning("YouTube rejected the byte range; retrying with a fresh media URL.")
-            return self._download_file(url, ydl_opts, progress_guard)
+            return self._download_file(url, content_id, directory, ydl_opts, progress_guard)
 
     @staticmethod
-    def _download_file(url: str, ydl_opts: dict, progress_guard: Callable[[], None] | None) -> str:
+    def _download_file(
+        url: str,
+        content_id: str,
+        directory: Path,
+        ydl_opts: dict,
+        progress_guard: Callable[[], None] | None,
+    ) -> str:
         if progress_guard:
             progress_guard()
-        with YoutubeDL(ydl_opts) as ydl:
-            # We use extract_info with download=True to get the final info_dict which
-            # contains the filename
-            info_dict = ydl.extract_info(url, download=True)
-            if not info_dict:
-                raise ScraperError("Failed to download video or extract info.")
+        # The fragment downloader can append to old media even with continuedl=False.
+        # A fresh directory isolates each attempt and keeps partials out of the library.
+        with TemporaryDirectory(prefix=f".download-{content_id}-", dir=directory) as temp:
+            scratch = Path(temp).resolve()
+            options = {**ydl_opts, "outtmpl": str(scratch / f"{content_id}_%(title)s.%(ext)s")}
+            with YoutubeDL(options) as ydl:
+                info_dict = ydl.extract_info(url, download=True)
+                if not info_dict:
+                    raise ScraperError("Failed to download video or extract info.")
 
-            # yt-dlp stores the final filename in the 'requested_downloads' list or '_filename'
-            if "requested_downloads" in info_dict and info_dict["requested_downloads"]:
-                final_file_path = info_dict["requested_downloads"][0]["filepath"]
-            elif "_filename" in info_dict:
-                final_file_path = info_dict["_filename"]
-            else:
-                # Fallback to reconstructing the path
-                final_file_path = ydl.prepare_filename(info_dict)
-
-            return os.path.abspath(final_file_path)
+                downloads = info_dict.get("requested_downloads")
+                filename = (
+                    downloads[0]["filepath"]
+                    if downloads
+                    else info_dict.get("_filename") or ydl.prepare_filename(info_dict)
+                )
+            source = Path(filename).resolve()
+            if source.parent != scratch or not source.is_file() or not source.stat().st_size:
+                raise ScraperError("yt-dlp did not produce a complete download file.")
+            if progress_guard:
+                progress_guard()
+            return str(source.replace(directory / source.name))

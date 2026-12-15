@@ -15,13 +15,18 @@ class YoutubeScraperOptionsTest(unittest.TestCase):
         def extract(ydl, url, *, download):
             self.assertTrue(download)
             self.assertFalse(ydl.params["continuedl"])
-            attempts.append(ydl)
+            scratch = Path(ydl.params["outtmpl"]["default"]).parent
+            self.assertEqual(list(scratch.iterdir()), [])
+            attempts.append(scratch)
             if len(attempts) == 1:
+                (scratch / "old-fragment.mp4").write_bytes(b"partial")
                 try:
                     raise HTTPError(Mock(status=416, reason="Requested range not satisfiable"))
                 except HTTPError as error:
                     ydl.report_error(f"unable to download video data: {error}")
-            return {"requested_downloads": [{"filepath": "fresh.mp4"}]}
+            downloaded = scratch / "fresh.mp4"
+            downloaded.write_bytes(b"complete")
+            return {"requested_downloads": [{"filepath": str(downloaded)}]}
 
         guard = Mock()
         with (
@@ -30,6 +35,10 @@ class YoutubeScraperOptionsTest(unittest.TestCase):
                 youtube_scraper.YoutubeDL, "extract_info", autospec=True, side_effect=extract
             ),
         ):
+            channel = Path(directory) / "channel"
+            channel.mkdir()
+            final = channel / "fresh.mp4"
+            final.write_bytes(b"previous complete download")
             service = youtube_scraper.YouTubeScraperService(Mock())
             path = service.download_video(
                 "https://www.youtube.com/watch?v=hnek7QdoErM",
@@ -38,11 +47,14 @@ class YoutubeScraperOptionsTest(unittest.TestCase):
                 directory,
                 progress_guard=guard,
             )
+            self.assertEqual(Path(path), final.resolve())
+            self.assertEqual(final.read_bytes(), b"complete")
+            self.assertEqual(list(channel.iterdir()), [final])
 
         self.assertEqual(Path(path).name, "fresh.mp4")
         self.assertEqual(len(attempts), 2)
-        self.assertIsNot(attempts[0], attempts[1])
-        self.assertEqual(guard.call_count, 2)
+        self.assertNotEqual(attempts[0], attempts[1])
+        self.assertEqual(guard.call_count, 3)
 
     def test_download_falls_back_to_separate_webm_streams_up_to_1080p(self):
         formats = [
@@ -60,6 +72,7 @@ class YoutubeScraperOptionsTest(unittest.TestCase):
                 download=False,
             )
             self.assertEqual(result["format_id"], "247+251")
+            Path(ydl.prepare_filename(result)).write_bytes(b"complete")
             return result
 
         with (
